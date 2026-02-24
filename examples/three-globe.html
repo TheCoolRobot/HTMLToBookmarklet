@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Three.js Rotating Globe</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; overflow: hidden; }
+    canvas { display: block; }
+    #info {
+      position: absolute;
+      top: 16px; left: 50%; transform: translateX(-50%);
+      color: #aef; font-family: monospace; font-size: 14px;
+      text-align: center; pointer-events: none;
+      text-shadow: 0 0 8px #0af;
+    }
+  </style>
+</head>
+<body>
+  <div id="info">🌍 Drag to rotate · Scroll to zoom</div>
+  <script>
+    const scene    = new THREE.Scene();
+    const camera   = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    camera.position.z = 2.5;
+
+    // Star field
+    const stars = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position',
+        new THREE.Float32BufferAttribute(
+          Array.from({ length: 3000 }, () => (Math.random() - 0.5) * 200),
+          3
+        )
+      ),
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.15, sizeAttenuation: true })
+    );
+    scene.add(stars);
+
+    // Globe
+    const geo = new THREE.SphereGeometry(1, 64, 64);
+    const mat = new THREE.MeshPhongMaterial({
+      color: 0x2288ff,
+      emissive: 0x001133,
+      specular: 0x88ccff,
+      shininess: 60,
+      wireframe: false,
+    });
+    const globe = new THREE.Mesh(geo, mat);
+    scene.add(globe);
+
+    // Wireframe overlay
+    const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0055aa, wireframe: true, transparent: true, opacity: 0.18 }));
+    globe.add(wire);
+
+    // Atmosphere glow
+    const glowGeo = new THREE.SphereGeometry(1.05, 64, 64);
+    const glowMat = new THREE.MeshPhongMaterial({ color: 0x0033ff, transparent: true, opacity: 0.08, side: THREE.FrontSide });
+    scene.add(new THREE.Mesh(glowGeo, glowMat));
+
+    // Lights
+    scene.add(Object.assign(new THREE.AmbientLight(0x111133), {}));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(5, 3, 5);
+    scene.add(sun);
+
+    // Mouse drag
+    let isDragging = false, lastX = 0, lastY = 0, velX = 0.003, velY = 0;
+    renderer.domElement.addEventListener('mousedown', e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', e => {
+      if (!isDragging) return;
+      velX = (e.clientX - lastX) * 0.005;
+      velY = (e.clientY - lastY) * 0.005;
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('wheel', e => { camera.position.z = Math.max(1.5, Math.min(8, camera.position.z + e.deltaY * 0.005)); });
+    window.addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+    (function animate() {
+      requestAnimationFrame(animate);
+      if (!isDragging) { velX *= 0.97; velY *= 0.97; velX += 0.0005; }
+      globe.rotation.y += velX;
+      globe.rotation.x = Math.max(-0.5, Math.min(0.5, globe.rotation.x + velY));
+      stars.rotation.y += 0.0001;
+      renderer.render(scene, camera);
+    })();
+  </script>
+</body>
+</html>

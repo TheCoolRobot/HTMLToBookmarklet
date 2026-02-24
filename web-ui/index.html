@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTML → Bookmarklet</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+    :root {
+      --bg:      #060610;
+      --surface: #0d0d1f;
+      --border:  #1e1e3f;
+      --accent:  #5566ff;
+      --accent2: #ff4488;
+      --text:    #c0c8ff;
+      --muted:   #444466;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(85,102,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(85,102,255,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 60px 24px;
+    }
+
+    header { text-align: center; margin-bottom: 56px; }
+    header .eyebrow {
+      font-size: 11px;
+      letter-spacing: 5px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    header h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(32px, 6vw, 64px);
+      font-weight: 800;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p {
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    /* Drop zone */
+    #dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: var(--surface);
+      position: relative;
+      overflow: hidden;
+    }
+    #dropzone.over {
+      border-color: var(--accent);
+      background: rgba(85,102,255,0.07);
+    }
+    #dropzone .icon { font-size: 40px; margin-bottom: 12px; }
+    #dropzone .label { font-size: 14px; color: var(--muted); }
+    #dropzone .label b { color: var(--accent); }
+    #dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+    /* Options */
+    .options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .opt-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .opt-card label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    select, input[type=text] {
+      width: 100%;
+      background: #080820;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    select:focus, input:focus { border-color: var(--accent); }
+
+    .toggle-wrap { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+    .toggle {
+      position: relative; width: 36px; height: 20px; flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0;
+      background: var(--border); border-radius: 20px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .slider::before {
+      content: ''; position: absolute;
+      width: 14px; height: 14px; top: 3px; left: 3px;
+      background: #fff; border-radius: 50%; transition: transform 0.2s;
+    }
+    .toggle input:checked + .slider { background: var(--accent); }
+    .toggle input:checked + .slider::before { transform: translateX(16px); }
+
+    /* Build button */
+    #buildBtn {
+      margin-top: 24px;
+      width: 100%;
+      padding: 16px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    #buildBtn:hover { opacity: 0.9; transform: translateY(-1px); }
+    #buildBtn:active { transform: translateY(0); }
+    #buildBtn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* Output */
+    #output { margin-top: 32px; display: none; }
+    #output.show { display: block; }
+    .output-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .output-header span { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+    .copy-btn {
+      font-size: 11px; padding: 5px 14px;
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: 'Space Mono', monospace;
+      transition: background 0.15s, color 0.15s;
+    }
+    .copy-btn:hover { background: var(--accent); color: #fff; }
+
+    #bookmarkletText {
+      width: 100%;
+      height: 100px;
+      background: #040410;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: #88aaff;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      padding: 12px;
+      resize: vertical;
+      outline: none;
+      word-break: break-all;
+    }
+
+    .drag-link {
+      display: block;
+      margin-top: 16px;
+      padding: 12px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text);
+    }
+    #bookmarkAnchor {
+      color: var(--accent2);
+      text-decoration: none;
+      font-weight: bold;
+      padding: 4px 10px;
+      border: 1px solid var(--accent2);
+      border-radius: 4px;
+    }
+
+    .size-badge {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 10px;
+      background: rgba(85,102,255,0.15);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .size-badge.warn { background: rgba(255,170,0,0.1); color: #ffaa00; border-color: #ffaa00; }
+
+    .warnings { margin-top: 12px; }
+    .warn-item {
+      padding: 8px 12px;
+      background: rgba(255,170,0,0.06);
+      border-left: 3px solid #ffaa00;
+      border-radius: 0 4px 4px 0;
+      font-size: 11px;
+      color: #ffaa00;
+      margin-top: 6px;
+    }
+
+    footer {
+      text-align: center; margin-top: 64px;
+      font-size: 11px; color: var(--muted);
+      letter-spacing: 1px;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="eyebrow">// tool</div>
+      <h1>HTML → Bookmarklet</h1>
+      <p>Drop any HTML file — Three.js globes, Tone.js synths, whatever —<br>and get a browser bookmarklet you can run on any page.</p>
+    </header>
+
+    <div id="dropzone">
+      <input type="file" accept=".html,.htm" id="fileInput">
+      <div class="icon">📄</div>
+      <div class="label">Drop your <b>.html</b> file here, or click to browse</div>
+    </div>
+
+    <div class="options">
+      <div class="opt-card">
+        <label>Strategy</label>
+        <select id="strategy">
+          <option value="iframe" selected>iframe — floating overlay (recommended)</option>
+          <option value="shadow">shadow DOM — isolated container</option>
+          <option value="inject">inject — merge into page</option>
+        </select>
+      </div>
+      <div class="opt-card">
+        <label>Title</label>
+        <input type="text" id="title" placeholder="my-app">
+      </div>
+      <div class="opt-card">
+        <label>Options</label>
+        <div class="toggle-wrap">
+          <label class="toggle"><input type="checkbox" id="inlineDeps"><span class="slider"></span></label>
+          Inline CDN dependencies (larger file, works offline)
+        </div>
+      </div>
+      <div class="opt-card">
+        <label>Minify</label>
+        <div class="toggle-wrap">
+          <label class="toggle"><input type="checkbox" id="doMinify" checked><span class="slider"></span></label>
+          Minify output JS
+        </div>
+      </div>
+    </div>
+
+    <button id="buildBtn" disabled>Build Bookmarklet</button>
+
+    <div id="output">
+      <div class="output-header">
+        <span>Bookmarklet <span id="sizeBadge" class="size-badge"></span></span>
+        <button class="copy-btn" onclick="copyBookmarklet()">Copy</button>
+      </div>
+      <textarea id="bookmarkletText" readonly></textarea>
+      <div class="drag-link">
+        Drag this link to your bookmarks bar: <a id="bookmarkAnchor" href="#">🔖 App</a>
+      </div>
+      <div class="warnings" id="warnings"></div>
+    </div>
+
+    <footer>
+      <a href="https://github.com/you/html-to-bookmarklet" target="_blank">github</a>
+      &nbsp;·&nbsp; MIT license
+    </footer>
+  </div>
+
+  <script>
+    // ── This is a browser-side version: uses FileReader + a bundled
+    //    pure-JS implementation of the builder (no Node.js required).
+    //    For complex local asset inlining use the CLI.
+
+    let fileContent = '';
+    let fileName = '';
+
+    const dz = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const buildBtn = document.getElementById('buildBtn');
+
+    fileInput.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (f) loadFile(f);
+    });
+
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); dz.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (f) loadFile(f);
+    });
+
+    function loadFile(f) {
+      fileName = f.name.replace(/\.[^.]+$/, '');
+      document.getElementById('title').placeholder = fileName;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        fileContent = ev.target.result;
+        dz.querySelector('.label').innerHTML = `✓ <b>${f.name}</b> loaded (${(f.size/1024).toFixed(1)} KB)`;
+        dz.style.borderColor = '#5566ff';
+        buildBtn.disabled = false;
+      };
+      reader.readAsText(f);
+    }
+
+    buildBtn.addEventListener('click', () => {
+      if (!fileContent) return;
+      const strategy = document.getElementById('strategy').value;
+      const title = document.getElementById('title').value || fileName || 'app';
+      const inlineDeps = document.getElementById('inlineDeps').checked;
+      const doMinify = document.getElementById('doMinify').checked;
+
+      buildBtn.textContent = 'Building…';
+      buildBtn.disabled = true;
+
+      setTimeout(() => {
+        try {
+          const result = buildBookmarkletBrowser(fileContent, { strategy, title, inlineDeps });
+          showOutput(result, title);
+        } catch(e) {
+          alert('Error: ' + e.message);
+        }
+        buildBtn.textContent = 'Build Bookmarklet';
+        buildBtn.disabled = false;
+      }, 30);
+    });
+
+    // ── Browser-side builder (subset of the Node.js builder) ─────────────
+
+    function buildBookmarkletBrowser(html, { strategy, title, inlineDeps }) {
+      const warnings = [];
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+
+      // In the browser we can't fetch remote deps synchronously, so we note it
+      if (inlineDeps) {
+        warnings.push('Inline deps in the browser UI is best-effort (external scripts kept as URLs). Use the CLI with --inline-deps for full inlining.');
+      }
+
+      const processedHtml = doc.documentElement.outerHTML;
+      let code;
+
+      if (strategy === 'iframe') code = buildIframe(processedHtml, title);
+      else if (strategy === 'shadow') code = buildShadow(processedHtml, title);
+      else code = buildInject(processedHtml, title);
+
+      const bookmarklet = 'javascript:' + encodeURIComponent(code).replace(/%20/g,' ').replace(/%2C/g,',').replace(/%3B/g,';');
+      return { bookmarklet, warnings };
+    }
+
+    function buildIframe(html, title) {
+      return `(function(){var T=${JSON.stringify(title)};var H=${JSON.stringify(html)};var ex=document.getElementById('__bm_'+T);if(ex){ex.remove();return;}var b=new Blob([H],{type:'text/html'});var u=URL.createObjectURL(b);var ov=document.createElement('div');ov.id='__bm_'+T;ov.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;background:rgba(0,0,0,.85)';var bar=document.createElement('div');bar.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#111;color:#fff;font-size:13px;flex-shrink:0';bar.innerHTML='<span>'+T+'</span>';var cl=document.createElement('button');cl.textContent='✕ Close';cl.style.cssText='background:#333;color:#fff;border:1px solid #555;border-radius:4px;padding:3px 10px;cursor:pointer;font-size:12px';cl.onclick=function(){URL.revokeObjectURL(u);ov.remove();};bar.appendChild(cl);var fr=document.createElement('iframe');fr.src=u;fr.style.cssText='flex:1;border:none;width:100%;background:#fff';fr.allow='autoplay;camera;microphone;fullscreen';ov.appendChild(bar);ov.appendChild(fr);document.body.appendChild(ov);})();`;
+    }
+
+    function buildShadow(html, title) {
+      return `(function(){var T=${JSON.stringify(title)};var H=${JSON.stringify(html)};var ex=document.getElementById('__bm_'+T);if(ex){ex.remove();return;}var h=document.createElement('div');h.id='__bm_'+T;h.style.cssText='position:fixed;inset:0;z-index:2147483647';var s=h.attachShadow({mode:'open'});s.innerHTML=H;s.querySelectorAll('script').forEach(function(sc){var n=document.createElement('script');if(sc.src)n.src=sc.src;else n.textContent=sc.textContent;sc.replaceWith(n);});document.body.appendChild(h);})();`;
+    }
+
+    function buildInject(html, title) {
+      return `(function(){var T=${JSON.stringify(title)};if(window['__bm_'+T])return;window['__bm_'+T]=true;var d=(new DOMParser()).parseFromString(${JSON.stringify(html)},'text/html');d.querySelectorAll('style,link[rel="stylesheet"]').forEach(function(e){document.head.appendChild(document.adoptNode(e));});d.querySelectorAll('body>*').forEach(function(e){document.body.appendChild(document.adoptNode(e));});d.querySelectorAll('script').forEach(function(s){var n=document.createElement('script');if(s.src)n.src=s.src;else n.textContent=s.textContent;document.body.appendChild(n);});})();`;
+    }
+
+    // ── Output display ────────────────────────────────────────────────────
+
+    function showOutput({ bookmarklet, warnings }, title) {
+      document.getElementById('output').classList.add('show');
+      document.getElementById('bookmarkletText').value = bookmarklet;
+
+      const kb = (bookmarklet.length / 1024).toFixed(1);
+      const badge = document.getElementById('sizeBadge');
+      badge.textContent = kb + ' KB';
+      badge.className = 'size-badge' + (bookmarklet.length > 65536 ? ' warn' : '');
+
+      const anchor = document.getElementById('bookmarkAnchor');
+      anchor.href = bookmarklet;
+      anchor.textContent = '🔖 ' + title;
+
+      const warningsEl = document.getElementById('warnings');
+      warningsEl.innerHTML = '';
+      warnings.forEach(w => {
+        const div = document.createElement('div');
+        div.className = 'warn-item';
+        div.textContent = '⚠ ' + w;
+        warningsEl.appendChild(div);
+      });
+    }
+
+    function copyBookmarklet() {
+      const text = document.getElementById('bookmarkletText').value;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy', 1500);
+      });
+    }
+  </script>
+</body>
+</html>

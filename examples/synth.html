@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Web Synth</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0f;
+      color: #e0e0ff;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 24px;
+    }
+    h1 { font-size: 20px; letter-spacing: 4px; color: #88aaff; text-transform: uppercase; }
+    .controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; }
+    label { font-size: 11px; color: #667; text-transform: uppercase; letter-spacing: 2px; }
+    input[type=range] { -webkit-appearance: none; width: 120px; height: 4px; background: #223; border-radius: 2px; outline: none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #88aaff; border-radius: 50%; cursor: pointer; }
+    select { background: #111; color: #aaf; border: 1px solid #334; padding: 4px 8px; border-radius: 4px; font-family: inherit; }
+    .keyboard { display: flex; gap: 2px; }
+    .key {
+      width: 44px; height: 130px;
+      background: #e8e8f0;
+      border-radius: 0 0 6px 6px;
+      border: 1px solid #999;
+      cursor: pointer;
+      display: flex; align-items: flex-end; justify-content: center;
+      padding-bottom: 8px;
+      color: #333; font-size: 11px;
+      transition: background 0.05s;
+      user-select: none;
+    }
+    .key:active, .key.active { background: #88aaff; color: #fff; }
+    .key.black {
+      width: 28px; height: 80px;
+      background: #1a1a2e;
+      color: #667;
+      margin: 0 -14px;
+      z-index: 1;
+      border-color: #334;
+    }
+    .key.black:active, .key.black.active { background: #4466cc; }
+    .knob-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    #viz { width: 500px; height: 80px; background: #05050f; border-radius: 4px; border: 1px solid #223; }
+  </style>
+</head>
+<body>
+  <h1>⚡ Poly Synth</h1>
+
+  <div class="controls">
+    <div class="knob-group">
+      <label>Waveform</label>
+      <select id="wave">
+        <option value="sine">Sine</option>
+        <option value="square">Square</option>
+        <option value="sawtooth" selected>Sawtooth</option>
+        <option value="triangle">Triangle</option>
+        <option value="fatsawtooth">Fat Saw</option>
+        <option value="fatsquare">Fat Square</option>
+      </select>
+    </div>
+    <div class="knob-group">
+      <label>Attack</label>
+      <input type="range" id="attack" min="0.001" max="2" step="0.001" value="0.05">
+    </div>
+    <div class="knob-group">
+      <label>Decay</label>
+      <input type="range" id="decay" min="0.01" max="2" step="0.01" value="0.2">
+    </div>
+    <div class="knob-group">
+      <label>Sustain</label>
+      <input type="range" id="sustain" min="0" max="1" step="0.01" value="0.4">
+    </div>
+    <div class="knob-group">
+      <label>Release</label>
+      <input type="range" id="release" min="0.01" max="4" step="0.01" value="0.8">
+    </div>
+    <div class="knob-group">
+      <label>Reverb</label>
+      <input type="range" id="reverb" min="0" max="1" step="0.01" value="0.3">
+    </div>
+    <div class="knob-group">
+      <label>Detune</label>
+      <input type="range" id="detune" min="0" max="50" step="1" value="10">
+    </div>
+  </div>
+
+  <canvas id="viz"></canvas>
+
+  <div class="keyboard" id="keyboard"></div>
+
+  <script>
+    // Notes for two octaves
+    const notes = [
+      { note: 'C4',  label: 'C', black: false, key: 'a' },
+      { note: 'C#4', label: '♯', black: true,  key: 'w' },
+      { note: 'D4',  label: 'D', black: false, key: 's' },
+      { note: 'D#4', label: '♯', black: true,  key: 'e' },
+      { note: 'E4',  label: 'E', black: false, key: 'd' },
+      { note: 'F4',  label: 'F', black: false, key: 'f' },
+      { note: 'F#4', label: '♯', black: true,  key: 't' },
+      { note: 'G4',  label: 'G', black: false, key: 'g' },
+      { note: 'G#4', label: '♯', black: true,  key: 'y' },
+      { note: 'A4',  label: 'A', black: false, key: 'h' },
+      { note: 'A#4', label: '♯', black: true,  key: 'u' },
+      { note: 'B4',  label: 'B', black: false, key: 'j' },
+      { note: 'C5',  label: 'C', black: false, key: 'k' },
+      { note: 'C#5', label: '♯', black: true,  key: 'o' },
+      { note: 'D5',  label: 'D', black: false, key: 'l' },
+    ];
+
+    // Setup Tone.js chain
+    const reverb = new Tone.Reverb({ decay: 2.5, wet: 0.3 }).toDestination();
+    const chorus = new Tone.Chorus(4, 2.5, 0.5).connect(reverb).start();
+
+    let synth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sawtooth' },
+      envelope: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.8 },
+    }).connect(chorus);
+
+    // Visualizer
+    const analyser = new Tone.Analyser('waveform', 256);
+    synth.connect(analyser);
+    const canvas = document.getElementById('viz');
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+
+    function drawWaveform() {
+      requestAnimationFrame(drawWaveform);
+      const data = analyser.getValue();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#4488ff';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#2255ff';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = (i / data.length) * canvas.width;
+        const y = ((v + 1) / 2) * canvas.height;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+    drawWaveform();
+
+    // Build keyboard DOM
+    const kb = document.getElementById('keyboard');
+    const keyMap = {};
+    notes.forEach(({ note, label, black, key }) => {
+      const el = document.createElement('div');
+      el.className = 'key' + (black ? ' black' : '');
+      el.textContent = key.toUpperCase();
+      el.dataset.note = note;
+      kb.appendChild(el);
+      keyMap[key] = el;
+
+      const play = async () => {
+        await Tone.start();
+        synth.triggerAttack(note);
+        el.classList.add('active');
+      };
+      const stop = () => {
+        synth.triggerRelease(note);
+        el.classList.remove('active');
+      };
+      el.addEventListener('mousedown', play);
+      el.addEventListener('mouseup', stop);
+      el.addEventListener('mouseleave', stop);
+      el.addEventListener('touchstart', e => { e.preventDefault(); play(); });
+      el.addEventListener('touchend', stop);
+    });
+
+    // Keyboard controls
+    const pressed = new Set();
+    window.addEventListener('keydown', async e => {
+      if (pressed.has(e.key)) return;
+      pressed.add(e.key);
+      const el = keyMap[e.key];
+      if (el) { await Tone.start(); el.dispatchEvent(new MouseEvent('mousedown')); }
+    });
+    window.addEventListener('keyup', e => {
+      pressed.delete(e.key);
+      keyMap[e.key]?.dispatchEvent(new MouseEvent('mouseup'));
+    });
+
+    // Knob controls
+    function updateSynth() {
+      const opts = {
+        oscillator: { type: document.getElementById('wave').value },
+        envelope: {
+          attack:  +document.getElementById('attack').value,
+          decay:   +document.getElementById('decay').value,
+          sustain: +document.getElementById('sustain').value,
+          release: +document.getElementById('release').value,
+        },
+        detune: +document.getElementById('detune').value,
+      };
+      synth.set(opts);
+      reverb.set({ wet: +document.getElementById('reverb').value });
+    }
+    document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', updateSynth));
+  </script>
+</body>
+</html>

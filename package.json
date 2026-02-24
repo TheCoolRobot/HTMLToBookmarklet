@@ -1,0 +1,29 @@
+{
+  "name": "html-to-bookmarklet",
+  "version": "1.0.0",
+  "description": "Transform any HTML file (with Three.js, Tone.js, or any dependency) into a browser bookmarklet",
+  "bin": {
+    "html-to-bookmarklet": "./bin/html-to-bookmarklet.js"
+  },
+  "main": "./src/builder.js",
+  "scripts": {
+    "build:examples": "node bin/html-to-bookmarklet.js examples/synth.html --out examples/synth.bookmarklet.txt && node bin/html-to-bookmarklet.js examples/three-globe.html --out examples/three-globe.bookmarklet.txt",
+    "test": "node test/test.js"
+  },
+  "keywords": [
+    "bookmarklet",
+    "threejs",
+    "tone",
+    "audio",
+    "bundler",
+    "html"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "jsdom": "^24.0.0",
+    "terser": "^5.29.0"
+  }
+}
